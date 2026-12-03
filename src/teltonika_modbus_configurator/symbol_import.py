@@ -50,13 +50,16 @@ class SymbolPlannedItem:
 
 # Verified against real atvise Connect symbols and live/working RutOS requests.
 # Tuple: function, TCP register type, normalized data type, byte order, RutOS reg_count.
-# HRD is Carel/atvise DINT: FC03, signed 32-bit 1234, and requires reg_count=2.
+# D prefixes are signed INT32; DW prefixes are unsigned UINT32. Both occupy two registers.
 _SYMBOL_MAP = {
     "IR": (FunctionCode.READ_INPUT_REGISTERS, "input_register", "int16", "high_byte_first", 1),
     "IRR": (FunctionCode.READ_INPUT_REGISTERS, "input_register", "float32", "1234", 1),
     "HR": (FunctionCode.READ_HOLDING_REGISTERS, "holding_register", "int16", "high_byte_first", 1),
     "HRR": (FunctionCode.READ_HOLDING_REGISTERS, "holding_register", "float32", "1234", 1),
     "HRD": (FunctionCode.READ_HOLDING_REGISTERS, "holding_register", "int32", "1234", 2),
+    "HRDW": (FunctionCode.READ_HOLDING_REGISTERS, "holding_register", "uint32", "1234", 2),
+    "IRD": (FunctionCode.READ_INPUT_REGISTERS, "input_register", "int32", "1234", 2),
+    "IRDW": (FunctionCode.READ_INPUT_REGISTERS, "input_register", "uint32", "1234", 2),
     "DI": (FunctionCode.READ_DISCRETE_INPUTS, "discrete_input", "bool", "none", 1),
     "DA": (FunctionCode.READ_COILS, "coil", "bool", "none", 1),
 }

@@ -67,7 +67,7 @@ class SymbolPreviewWindow(tk.Toplevel):
         ).grid(row=3, column=0, columnspan=7, padx=6, pady=(0, 6), sticky="w")
         ttk.Checkbutton(
             options,
-            text="Create SCADA write companions for selected DA/HR/HRR/HRD symbols",
+            text="Create SCADA write companions for selected DA/HR/HRR/HRD/HRDW symbols",
             variable=self.write_companions_var,
         ).grid(row=4, column=0, columnspan=7, padx=6, pady=(0, 6), sticky="w")
 

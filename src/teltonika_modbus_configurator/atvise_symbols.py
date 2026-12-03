@@ -8,10 +8,11 @@ Known/verified symbol prefixes:
 - ``DA``  - Coil / digital output
 - ``IRR`` - FLOAT32 Input Register
 - ``HRR`` - FLOAT32 Holding Register
-- ``HRD`` - 32-bit Holding Register (signed/unsigned)
+- ``HRD`` / ``IRD`` - signed INT32 Holding / Input Register
+- ``HRDW`` / ``IRDW`` - unsigned UINT32 Holding / Input Register
 
-Unknown atvise encodings are rejected instead of guessed. FLOAT64 and 32-bit
-Input Register symbol encodings remain unverified.
+Unknown atvise encodings are rejected instead of guessed. FLOAT64
+symbol encodings remain unverified.
 """
 
 from __future__ import annotations
@@ -59,6 +60,10 @@ def _prefix_for_mapping(mapping: ServerMapping) -> str:
     if register_type == "input_register":
         if data_type in _INTEGER_REGISTER_TYPES:
             return "IR"
+        if data_type == "int32":
+            return "IRD"
+        if data_type == "uint32":
+            return "IRDW"
         if data_type == "float32":
             return "IRR"
         raise AtviseSymbolExportError(
@@ -71,8 +76,10 @@ def _prefix_for_mapping(mapping: ServerMapping) -> str:
             return "HR"
         if data_type == "float32":
             return "HRR"
-        if data_type in {"int32", "uint32"}:
+        if data_type == "int32":
             return "HRD"
+        if data_type == "uint32":
+            return "HRDW"
         raise AtviseSymbolExportError(
             f"TCP mapping {mapping.name!r} uses holding_register/{data_type}; "
             "the atvise Connect symbol prefix for this datatype has not been verified yet."

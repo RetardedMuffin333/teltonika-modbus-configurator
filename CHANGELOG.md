@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- atvise Symbol import/export now distinguishes INT32 (`HRD`/`IRD`) from UINT32 (`HRDW`/`IRDW`), including batch aliases and holding-register write companions.
+
 ### Added
 
 - File-backed TCP Server custom register block editing, live UCI import, YAML persistence, safe deployment patching, legacy YAML recovery, range validation, and overlap checks for impulse-counter integrations.
