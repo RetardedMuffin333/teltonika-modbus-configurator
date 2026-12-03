@@ -1,3 +1,4 @@
+import pytest
 from teltonika_modbus_configurator.models import Device, FunctionCode, Project, SerialConnection, TcpClientDevice
 from teltonika_modbus_configurator.symbol_import import (
     SymbolRow,
@@ -196,3 +197,35 @@ def test_replace_symbol_inside_shared_batch_preserves_other_alias_and_replaces_w
     assert sum(mapping.name == "A_w" for mapping in project.mappings) == 1
     assert sum(request.name == "A_w" for request in requests) == 1
     assert next(request for request in requests if request.name == "A_w").function == FunctionCode.WRITE_MULTIPLE_HOLDING_REGISTERS
+
+
+@pytest.mark.parametrize("prefix,dtype,fc,area", [
+    ("HRD", "int32", 3, "holding_register"),
+    ("HRDW", "uint32", 3, "holding_register"),
+    ("IRD", "int32", 4, "input_register"),
+    ("IRDW", "uint32", 4, "input_register"),
+])
+@pytest.mark.parametrize("batched", [False, True])
+def test_dword_symbol_import_export_preserves_sign(tmp_path, prefix, dtype, fc, area, batched):
+    path = tmp_path / "counter.Symbol"
+    path.write_text(f"[]\nsym-Counter={prefix}20,\n")
+    rows = load_symbol_file(path).rows
+    project = Project(tcp_clients=[TcpClientDevice(name="PLC", host="10.0.0.2")])
+    plan = build_symbol_import_plan(project, rows, device_name="PLC", mapping_start=1200)
+    assert plan[0].request.data_type == dtype
+    assert plan[0].request.count == 2
+    assert int(plan[0].request.function) == fc
+    assert plan[0].mapping.register_type == area
+    assert plan[0].mapping.data_type == dtype
+    apply_symbol_import_plan(project, plan, device_name="PLC", mapping_start=1200,
+                             batch_reads=batched, create_write_companions=True)
+    symbols = export_atvise_symbols(project)
+    assert f"sym-Counter={prefix}1200," in symbols
+    writes = [r for r in project.tcp_clients[0].requests if r.function.is_write]
+    if fc == 3:
+        assert len(writes) == 1
+        assert int(writes[0].function) == 16
+        assert writes[0].data_type == dtype
+        assert f"sym-Counter_w={prefix}20000," in symbols
+    else:
+        assert not writes

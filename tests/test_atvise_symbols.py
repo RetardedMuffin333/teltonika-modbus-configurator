@@ -43,7 +43,7 @@ def test_exports_verified_atvise_prefixes():
         "sym-Pressure=IRR1200,\n"
         "sym-FloatCommand=HRR1202,\n"
         "sym-SchedulerDay=HRD1204,\n"
-        "sym-PulseCounter=HRD1206,\n"
+        "sym-PulseCounter=HRDW1206,\n"
     )
 
 
@@ -187,8 +187,6 @@ def test_rejects_unsafe_symbol_group():
 @pytest.mark.parametrize(
     ("register_type", "data_type"),
     [
-        ("input_register", "int32"),
-        ("input_register", "uint32"),
         ("input_register", "float64"),
         ("holding_register", "float64"),
     ],
@@ -197,3 +195,18 @@ def test_rejects_unverified_atvise_encodings(register_type, data_type):
     project = Project(mappings=[_mapping("Unknown", 1200, register_type, data_type)])
     with pytest.raises(AtviseSymbolExportError, match="has not been verified yet"):
         export_atvise_symbols(project)
+
+
+@pytest.mark.parametrize("area,dtype,prefix", [
+    ("holding_register", "int32", "HRD"),
+    ("holding_register", "uint32", "HRDW"),
+    ("input_register", "int32", "IRD"),
+    ("input_register", "uint32", "IRDW"),
+])
+def test_dword_prefixes_include_semantic_batch_aliases(area, dtype, prefix):
+    mapping = _mapping("Counter", 2040, area, dtype)
+    assert atvise_symbol_line(mapping) == f"sym-Counter={prefix}2040,"
+    mapping.data_type = "uint16"
+    mapping.symbol_data_type = dtype
+    mapping.deploy = False
+    assert atvise_symbol_line(mapping) == f"sym-Counter={prefix}2040,"

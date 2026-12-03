@@ -300,8 +300,13 @@ Verified prefixes:
 | `HR` | FC03 Holding Register integer |
 | `HRR` | FC03 Holding Register FLOAT32 |
 | `HRD` | FC03 Holding Register signed INT32 |
+| `HRDW` | FC03 Holding Register unsigned UINT32 |
+| `IRD` | FC04 Input Register signed INT32 |
+| `IRDW` | FC04 Input Register unsigned UINT32 |
 | `DI` | FC02 Discrete Input BOOL |
 | `DA` | FC01 Coil BOOL |
+
+`HRD`/`IRD` represent signed INT32; `HRDW`/`IRDW` represent unsigned UINT32. All occupy two 16-bit registers. Re-export existing UINT32 symbols to replace earlier incorrect `HRD` prefixes.
 
 Hardware-verified Carel scheduler `HRD` values use signed INT32, byte order `1234`, and two registers per value.
 
