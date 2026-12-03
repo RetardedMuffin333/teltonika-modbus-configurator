@@ -105,6 +105,24 @@ def validate_project(project: Project) -> list[ValidationMessage]:
 
     sources = {d.name: d for d in project.devices}
     sources.update({d.name: d for d in project.tcp_clients})
+    from pathlib import PurePosixPath
+    from .register_allocator import mapping_width
+
+    custom = project.tcp_server
+    if custom.custom_enabled:
+        if (not custom.custom_file.strip() or not PurePosixPath(custom.custom_file).is_absolute()
+                or any(c in custom.custom_file for c in "\r\n\x00")):
+            messages.append(ValidationMessage("error", "Custom register block: file must be an absolute gateway path without control characters"))
+        if not 1025 <= custom.custom_start <= 65536:
+            messages.append(ValidationMessage("error", "Custom register block: first register must be 1025..65536"))
+        if not 1 <= custom.custom_count <= 64512 or custom.custom_start + custom.custom_count - 1 > 65536:
+            messages.append(ValidationMessage("error", "Custom register block: count must be 1..64512 and range must end at or before 65536"))
+        for mapping in project.mappings:
+            if (mapping.deploy and mapping.enabled and mapping.register_type == "holding_register"
+                    and mapping.register <= custom.custom_start + custom.custom_count - 1
+                    and mapping.register + mapping_width(mapping) - 1 >= custom.custom_start):
+                messages.append(ValidationMessage("error", f"Custom register block overlaps TCP mapping {mapping.name} on holding_register"))
+
     seen_ranges: dict[str, list[tuple[int, int, str]]] = {}
     for mapping in project.mappings:
         device = sources.get(mapping.device)

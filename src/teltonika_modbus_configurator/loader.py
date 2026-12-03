@@ -162,11 +162,24 @@ def load_project(path: str | Path) -> Project:
     ) for i in raw_mappings]
 
     tcp = data.get("tcp_server", {}) or {}
+    # Older saved projects retain this block only in source_uci. Recover those
+    # values so editing unrelated settings cannot silently disable a live counter.
+    legacy = {}
+    if data.get("source_uci"):
+        from .uci_parser import parse_uci
+        for section in parse_uci(str(data["source_uci"]["modbus_server"])):
+            if section.section_type == "modbus":
+                legacy = section.options
+                break
     tcp_server = TcpServerSettings(
         port=int(tcp.get("port", 502)),
         device_id=int(tcp.get("device_id", 101)),
         enabled=_bool(tcp.get("enabled"), True),
         keep_connection=_bool(tcp.get("keep_connection"), True),
+        custom_enabled=_bool(tcp["custom_enabled"]) if "custom_enabled" in tcp else legacy.get("clientregs", "0") == "1",
+        custom_file=str(tcp.get("custom_file", legacy.get("regfile", "/tmp/regfile"))),
+        custom_start=int(tcp.get("custom_start", legacy.get("regfilestart", 1025))),
+        custom_count=int(tcp.get("custom_count", legacy.get("regfilesize", 128))),
     )
 
     source = data.get("source_uci") or None

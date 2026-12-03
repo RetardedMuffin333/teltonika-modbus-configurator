@@ -198,6 +198,10 @@ def import_project(modbus_client: str, modbus_server: str, *, attach_source: boo
                 device_id=int(o.get("device_id", "101")),
                 enabled=_bool(o.get("enabled"), True),
                 keep_connection=_bool(o.get("keepconn"), True),
+                custom_enabled=_bool(o.get("clientregs"), False),
+                custom_file=o.get("regfile", "/tmp/regfile"),
+                custom_start=int(o.get("regfilestart", "1025")),
+                custom_count=int(o.get("regfilesize", "128")),
             )
             continue
         if section.section_type != "tag" or o.get("tag_source") != "modbus_client":

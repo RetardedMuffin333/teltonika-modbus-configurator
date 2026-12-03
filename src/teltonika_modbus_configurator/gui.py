@@ -270,7 +270,18 @@ class ProjectEditor(tk.Tk):
         ttk.Entry(tab, textvariable=self.tcp_vars["device_id"], width=15).grid(row=1, column=1, sticky="w")
         ttk.Checkbutton(tab, text="Enabled", variable=self.tcp_vars["enabled"]).grid(row=2, column=0, columnspan=2, sticky="w", pady=5)
         ttk.Checkbutton(tab, text="Persistent connection", variable=self.tcp_vars["keep_connection"]).grid(row=3, column=0, columnspan=2, sticky="w", pady=5)
-        ttk.Button(tab, text="Apply settings to project", command=self.apply_tcp_settings).grid(row=4, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        self.tcp_vars.update({
+            "custom_enabled": tk.BooleanVar(), "custom_file": tk.StringVar(),
+            "custom_start": tk.StringVar(), "custom_count": tk.StringVar(),
+        })
+        block = ttk.LabelFrame(tab, text="Custom register block (file-backed)", padding=10)
+        block.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(16, 0))
+        ttk.Checkbutton(block, text="Enable custom register block", variable=self.tcp_vars["custom_enabled"]).grid(row=0, column=0, columnspan=2, sticky="w")
+        for row, (key, label) in enumerate((("custom_file", "Register file path"), ("custom_start", "First register number"), ("custom_count", "Register count (16-bit registers)")), start=1):
+            ttk.Label(block, text=label).grid(row=row, column=0, sticky="w", pady=5)
+            ttk.Entry(block, textvariable=self.tcp_vars[key], width=38).grid(row=row, column=1, sticky="w", padx=8)
+        ttk.Label(block, text="An existing gateway script supplies this file. This setting does not install or edit the script.", wraplength=600).grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Button(tab, text="Apply settings to project", command=self.apply_tcp_settings).grid(row=5, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
     def mark_dirty(self):
         self.dirty = True
@@ -291,6 +302,8 @@ class ProjectEditor(tk.Tk):
         self.tcp_vars["device_id"].set(str(ts.device_id))
         self.tcp_vars["enabled"].set(ts.enabled)
         self.tcp_vars["keep_connection"].set(ts.keep_connection)
+        for key in ("custom_enabled", "custom_file", "custom_start", "custom_count"):
+            self.tcp_vars[key].set(getattr(ts, key))
         self._update_title()
 
     @staticmethod
@@ -555,10 +568,22 @@ class ProjectEditor(tk.Tk):
 
     def apply_tcp_settings(self):
         try:
-            self.project.tcp_server.port = int(self.tcp_vars["port"].get())
-            self.project.tcp_server.device_id = int(self.tcp_vars["device_id"].get())
-            self.project.tcp_server.enabled = bool(self.tcp_vars["enabled"].get())
-            self.project.tcp_server.keep_connection = bool(self.tcp_vars["keep_connection"].get())
+            candidate = replace(
+                self.project.tcp_server,
+                port=int(self.tcp_vars["port"].get()),
+                device_id=int(self.tcp_vars["device_id"].get()),
+                enabled=bool(self.tcp_vars["enabled"].get()),
+                keep_connection=bool(self.tcp_vars["keep_connection"].get()),
+                custom_enabled=bool(self.tcp_vars["custom_enabled"].get()),
+                custom_file=self.tcp_vars["custom_file"].get().strip(),
+                custom_start=int(self.tcp_vars["custom_start"].get()),
+                custom_count=int(self.tcp_vars["custom_count"].get()),
+            )
+            errors = [m.message for m in validate_project(replace(self.project, tcp_server=candidate))
+                      if m.level == "error" and m.message.startswith("Custom register block")]
+            if errors:
+                raise ValueError("\n".join(errors))
+            self.project.tcp_server = candidate
             self.mark_dirty(); self.status.set("TCP Server settings updated")
         except ValueError as exc:
             messagebox.showerror("Invalid TCP Server setting", str(exc))

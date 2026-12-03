@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- File-backed TCP Server custom register block editing, live UCI import, YAML persistence, safe deployment patching, legacy YAML recovery, range validation, and overlap checks for impulse-counter integrations.
+
+### Added
+
 - Windows x64 portable ZIP build with bundled Python dependencies, windowed launcher, rotating error log, quick-start guide, examples, checksum, and frozen GUI smoke check.
 - Windows GitHub Actions build and downloadable portable artifacts.
 
