@@ -44,6 +44,11 @@ def first_free_register_range(
         if m.enabled and m.deploy and m.register_type == register_type
     )
 
+    custom = project.tcp_server
+    if custom.custom_enabled and register_type == "holding_register":
+        ranges.append((custom.custom_start, custom.custom_start + custom.custom_count - 1))
+        ranges.sort()
+
     for start, end in ranges:
         if end < candidate:
             continue
@@ -107,7 +112,8 @@ def next_free_register(
     candidates = same_request or [
         m for m in project.mappings if m.deploy and m.register_type == register_type
     ]
-    if not candidates:
-        return default
-
-    return max(m.register + mapping_width(m) for m in candidates)
+    candidate = max((m.register + mapping_width(m) for m in candidates), default=default)
+    custom = project.tcp_server
+    if custom.custom_enabled and register_type == "holding_register":
+        candidate = first_free_register_range(project, register_type=register_type, default=candidate)
+    return candidate

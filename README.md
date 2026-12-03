@@ -337,6 +337,28 @@ Recommended starting settings for the hardware-tested large batched project:
 
 Settings still depend on network latency, gateway model/firmware, and project size. Use the Live Modbus Tester to distinguish a gateway/request issue from Connect polling behavior.
 
+## Custom TCP Server register block (impulse counter)
+
+In **TCP Server → Custom register block (file-backed)**, edit **Enable custom register block**,
+**Register file path**, **First register number**, and **Register count**. Click
+**Apply settings to project**, save YAML, validate, and review the live diff before deployment.
+These are the RutOS `clientregs`, `regfile`, `regfilestart`, and `regfilesize` settings.
+The supported server configuration has one file-backed custom block, separate from normal client mappings.
+
+For example, a counter file `/tmp/icounter_modbus` with start `1025` and count `10`
+occupies holding registers `1025–1034` (20 bytes). Count is in 16-bit registers,
+not bytes or number of counters. Use the existing working file layout and addressing.
+The configurator does not infer counter types/offsets or automatically export symbols for this block.
+
+Live import reads the custom settings; YAML preserves them, including recovery from older
+projects that retained them only in imported UCI. Editing the block preserves unrelated
+server options and mappings. Validation rejects invalid paths/ranges and overlaps with
+enabled physical holding-register mappings; shared first-fit allocation reserves the block.
+
+An existing script/service on the gateway must create and update the register file.
+Deploying these settings does not install, edit, start, or reset the counter script or its
+persistence files. Configurator rollback restores UCI settings, not counter totals or scripts.
+
 ## Bulk Device Generator
 
 Open **Bulk → Bulk Device Generator...** when many devices share one structure, such as room thermostats with sequential slave IDs.

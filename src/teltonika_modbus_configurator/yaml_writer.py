@@ -42,6 +42,10 @@ def project_to_dict(project: Project) -> dict:
             "device_id": project.tcp_server.device_id,
             "enabled": project.tcp_server.enabled,
             "keep_connection": project.tcp_server.keep_connection,
+            "custom_enabled": project.tcp_server.custom_enabled,
+            "custom_file": project.tcp_server.custom_file,
+            "custom_start": project.tcp_server.custom_start,
+            "custom_count": project.tcp_server.custom_count,
         },
         "devices": [
             {

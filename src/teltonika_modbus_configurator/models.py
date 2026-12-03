@@ -155,6 +155,10 @@ class TcpServerSettings:
     device_id: int = 101
     enabled: bool = True
     keep_connection: bool = True
+    custom_enabled: bool = False
+    custom_file: str = "/tmp/regfile"
+    custom_start: int = 1025
+    custom_count: int = 128
 
 
 @dataclass(slots=True)

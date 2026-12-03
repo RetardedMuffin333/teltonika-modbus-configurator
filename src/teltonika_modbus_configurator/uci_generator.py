@@ -175,6 +175,15 @@ def _rewrite_package(original: str, replacements: dict[tuple[str, str], dict[str
     return out
 
 
+def _custom_options(server) -> dict[str, str]:
+    return {
+        "clientregs": _on(server.custom_enabled),
+        "regfile": server.custom_file,
+        "regfilestart": str(server.custom_start),
+        "regfilesize": str(server.custom_count),
+    }
+
+
 def _generate_from_imported(project: Project) -> GeneratedUci:
     from .uci_parser import import_project, parse_uci
 
@@ -306,6 +315,10 @@ def _generate_from_imported(project: Project) -> GeneratedUci:
         "enabled": _on(project.tcp_server.enabled),
     }
 
+    custom_keys = ("custom_enabled", "custom_file", "custom_start", "custom_count")
+    if any(getattr(project.tcp_server, key) != getattr(baseline.tcp_server, key) for key in custom_keys):
+        server_repl[("modbus", "modbus")].update(_custom_options(project.tcp_server))
+
     for m in (mapping for mapping in project.mappings if mapping.deploy):
         key = (m.device, m.request)
         if m.device not in device_ids or key not in request_ids:
@@ -378,10 +391,12 @@ def _generate_fresh(project: Project) -> GeneratedUci:
     server = [
         "package modbus_server", "", "config modbus 'modbus'",
         f"\toption keepconn {_q(_on(t.keep_connection))}", "\toption timeout '0'",
-        f"\toption port {_q(t.port)}", "\toption md_data_type '0'", "\toption clientregs '0'",
+        f"\toption port {_q(t.port)}", "\toption md_data_type '0'", f"\toption clientregs {_q(_on(t.custom_enabled))}",
         "\toption broadcasts '0'", f"\toption device_id {_q(t.device_id)}",
         f"\toption enabled {_q(_on(t.enabled))}", "",
     ]
+    if t.custom_enabled or (t.custom_file, t.custom_start, t.custom_count) != ("/tmp/regfile", 1025, 128):
+        server[-1:-1] = [f"\toption {key} {_q(value)}" for key, value in _custom_options(t).items() if key != "clientregs"]
     for tid, m in enumerate((mapping for mapping in project.mappings if mapping.deploy), start=1):
         server.extend(_mapping_section(tid, m, device_ids[m.device], request_ids[(m.device, m.request)]).splitlines() + [""])
     return GeneratedUci("\n".join(client).rstrip() + "\n", "\n".join(server).rstrip() + "\n")
