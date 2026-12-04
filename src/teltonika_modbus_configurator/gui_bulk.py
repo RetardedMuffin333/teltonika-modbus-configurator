@@ -18,6 +18,7 @@ from .bulk import (
     validate_bulk_spec,
 )
 from .models import FunctionCode, Project, permissions_for_function
+from .gui_selection import enable_multiselect, selected_numeric_indices
 from .register_allocator import next_free_register
 
 REGISTER_TYPES = ("coil", "discrete_input", "holding_register", "input_register")
@@ -131,18 +132,20 @@ class BulkGeneratorWindow(tk.Toplevel):
         req_frame = ttk.LabelFrame(paned, text="Requests", padding=6); map_frame = ttk.LabelFrame(paned, text="TCP Server mappings", padding=6)
         paned.add(req_frame, weight=1); paned.add(map_frame, weight=1)
 
-        self.req_tree = ttk.Treeview(req_frame, columns=("name", "fc", "register", "count", "dtype", "order"), show="headings", selectmode="browse")
+        self.req_tree = ttk.Treeview(req_frame, columns=("name", "fc", "register", "count", "dtype", "order"), show="headings", selectmode="extended")
         for key, title, width in (("name", "Name", 160), ("fc", "FC", 50), ("register", "Register", 75), ("count", "Count / Values", 110), ("dtype", "Data type", 100), ("order", "Byte order", 130)):
             self.req_tree.heading(key, text=title); self.req_tree.column(key, width=width, anchor="w")
+        enable_multiselect(self.req_tree)
         self.req_tree.pack(fill="both", expand=True)
         rb = ttk.Frame(req_frame); rb.pack(fill="x", pady=(5, 0))
         ttk.Button(rb, text="Add request", command=self.add_request).pack(side="left", padx=3)
         ttk.Button(rb, text="Edit request", command=self.edit_request).pack(side="left", padx=3)
         ttk.Button(rb, text="Delete request", command=self.delete_request).pack(side="left", padx=3)
 
-        self.map_tree = ttk.Treeview(map_frame, columns=("name", "request", "type", "start", "step", "access", "dtype", "count"), show="headings", selectmode="browse")
+        self.map_tree = ttk.Treeview(map_frame, columns=("name", "request", "type", "start", "step", "access", "dtype", "count"), show="headings", selectmode="extended")
         for key, title, width in (("name", "Name pattern", 190), ("request", "Request", 120), ("type", "TCP type", 115), ("start", "Start", 70), ("step", "Step", 55), ("access", "Access (auto)", 80), ("dtype", "Data type", 80), ("count", "Count", 55)):
             self.map_tree.heading(key, text=title); self.map_tree.column(key, width=width, anchor="w")
+        enable_multiselect(self.map_tree)
         self.map_tree.pack(fill="both", expand=True)
         mb = ttk.Frame(map_frame); mb.pack(fill="x", pady=(5, 0))
         ttk.Button(mb, text="Add mapping", command=self.add_mapping).pack(side="left", padx=3)
@@ -217,6 +220,8 @@ class BulkGeneratorWindow(tk.Toplevel):
     def edit_request(self):
         sel = self.req_tree.selection()
         if not sel: return
+        if len(sel) != 1:
+            messagebox.showinfo("Edit request", "Select exactly one request to edit.", parent=self); return
         i = int(sel[0]); r = self.requests[i]
         if r.raw_data_type:
             messagebox.showerror("Request", "Raw imported RutOS datatype is preserved but not editable yet.", parent=self); return
@@ -235,12 +240,16 @@ class BulkGeneratorWindow(tk.Toplevel):
         except Exception as exc: messagebox.showerror("Request", str(exc), parent=self)
 
     def delete_request(self):
-        sel = self.req_tree.selection()
-        if not sel: return
-        i = int(sel[0]); name = self.requests[i].name
-        if any(m.request == name for m in self.mappings):
-            messagebox.showerror("Request", "Delete or change mappings that reference this request first.", parent=self); return
-        del self.requests[i]; self._refresh_tables()
+        indices = [i for i in selected_numeric_indices(self.req_tree.selection()) if i < len(self.requests)]
+        if not indices: return
+        names = {self.requests[i].name for i in indices}
+        blocked = sorted({m.request for m in self.mappings if m.request in names})
+        if blocked:
+            messagebox.showerror("Requests in use", "Delete or change mappings referencing these requests first:\n\n" + "\n".join(blocked), parent=self); return
+        if len(indices) > 1 and not messagebox.askyesno("Delete requests", f"Delete {len(indices)} selected template requests?", parent=self): return
+        for i in indices:
+            del self.requests[i]
+        self._refresh_tables()
 
     def _request_named(self, request_name: str) -> BulkRequestSpec:
         request = next((r for r in self.requests if r.name == request_name), None)
@@ -290,6 +299,8 @@ class BulkGeneratorWindow(tk.Toplevel):
     def edit_mapping(self):
         sel = self.map_tree.selection()
         if not sel: return
+        if len(sel) != 1:
+            messagebox.showinfo("Edit mapping", "Select exactly one mapping to edit.", parent=self); return
         i = int(sel[0]); m = self.mappings[i]; initial = asdict(m); initial["count"] = m.count or 1
         v = self._mapping_dialog(initial)
         if not v: return
@@ -306,9 +317,13 @@ class BulkGeneratorWindow(tk.Toplevel):
         except Exception as exc: messagebox.showerror("Mapping", str(exc), parent=self)
 
     def delete_mapping(self):
-        sel = self.map_tree.selection()
-        if not sel: return
-        del self.mappings[int(sel[0])]; self._refresh_tables()
+        indices = {i for i in selected_numeric_indices(self.map_tree.selection()) if i < len(self.mappings)}
+        if not indices: return
+        if len(indices) > 1 and not messagebox.askyesno("Delete mappings", f"Delete {len(indices)} selected template mappings and any aliases owned by their blocks?", parent=self): return
+        blocks = {m.request for i, m in enumerate(self.mappings) if i in indices and m.deploy}
+        self.mappings[:] = [m for i, m in enumerate(self.mappings)
+                            if i not in indices and not (not m.deploy and m.request in blocks)]
+        self._refresh_tables()
 
     def _refresh_tables(self):
         self.req_tree.delete(*self.req_tree.get_children())

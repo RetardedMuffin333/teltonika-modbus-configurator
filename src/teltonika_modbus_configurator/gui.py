@@ -9,6 +9,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .deploy import SshSession, read_remote_config
 from .gui_prompts import askstring_foreground
+from .gui_selection import enable_multiselect, restore_selection, selected_numeric_indices, single_numeric_index
 from .loader import load_project
 from .mapping_lifecycle import (
     deployed_mappings_for_device,
@@ -188,7 +189,8 @@ class ProjectEditor(tk.Tk):
 
     @staticmethod
     def _tree(parent, columns):
-        tree = ttk.Treeview(parent, columns=[c[0] for c in columns], show="headings", selectmode="browse")
+        tree = ttk.Treeview(parent, columns=[c[0] for c in columns], show="headings")
+        enable_multiselect(tree)
         for key, title, width in columns:
             tree.heading(key, text=title)
             tree.column(key, width=width, anchor="w")
@@ -311,21 +313,23 @@ class ProjectEditor(tk.Tk):
         tree.delete(*tree.get_children())
 
     def refresh_connections(self):
+        selected = self.connections_tree.selection()
         self._clear(self.connections_tree)
         for i, c in enumerate(self.project.connections):
             self.connections_tree.insert("", "end", iid=str(i), values=(c.name, c.device, c.baudrate, c.databits, c.parity, c.stopbits))
+
+        restore_selection(self.connections_tree, selected)
 
     def refresh_devices(self):
         selected = self.devices_tree.selection()
         self._clear(self.devices_tree)
         for i, d in enumerate(self.project.devices):
             self.devices_tree.insert("", "end", iid=str(i), values=(d.name, d.slave_id, d.connection, d.period, d.timeout, enabled_mark(d.enabled)))
-        if selected and selected[0] in self.devices_tree.get_children():
-            self.devices_tree.selection_set(selected[0])
+        restore_selection(self.devices_tree, selected)
 
     def selected_device_index(self):
         sel = self.devices_tree.selection()
-        return int(sel[0]) if sel else None
+        return single_numeric_index(sel)
 
     def refresh_requests(self):
         self._clear(self.requests_tree)
@@ -436,6 +440,8 @@ class ProjectEditor(tk.Tk):
     def edit_connection(self):
         sel = self.connections_tree.selection()
         if not sel: return
+        if len(sel) != 1:
+            messagebox.showinfo("Edit connection", "Select exactly one connection to edit.", parent=self); return
         i = int(sel[0]); c = self.project.connections[i]
         v = self._connection_dialog(vars_for(c))
         if not v: return
@@ -447,13 +453,17 @@ class ProjectEditor(tk.Tk):
         self.mark_dirty(); self.refresh_all()
 
     def delete_connection(self):
-        sel = self.connections_tree.selection()
-        if not sel: return
-        i = int(sel[0]); name = self.project.connections[i].name
-        if any(d.connection == name for d in self.project.devices):
-            messagebox.showerror("Cannot delete", "Connection is still used by one or more devices.")
-            return
-        del self.project.connections[i]; self.mark_dirty(); self.refresh_all()
+        indices = [i for i in selected_numeric_indices(self.connections_tree.selection()) if i < len(self.project.connections)]
+        if not indices: return
+        names = {self.project.connections[i].name for i in indices}
+        blocked = sorted({d.connection for d in self.project.devices if d.connection in names})
+        if blocked:
+            messagebox.showerror("Connections in use", "Remove the RTU devices using these connections first:\n\n" + "\n".join(blocked), parent=self); return
+        if len(indices) > 1 and not messagebox.askyesno("Delete connections", f"Delete {len(indices)} selected connections?", parent=self): return
+        for i in indices:
+            del self.project.connections[i]
+        self.connections_tree.selection_remove(self.connections_tree.selection())
+        self.mark_dirty(); self.refresh_all()
 
     def _device_dialog(self, initial=None):
         choices = tuple(c.name for c in self.project.connections) or ("",)
@@ -488,13 +498,19 @@ class ProjectEditor(tk.Tk):
         self.mark_dirty(); self.refresh_all()
 
     def delete_device(self):
-        i = self.selected_device_index()
-        if i is None: return
-        name = self.project.devices[i].name
-        if deployed_mappings_for_device(self.project, device_name=name):
-            messagebox.showerror("Cannot delete", "Device is still referenced by TCP mappings."); return
-        remove_symbol_aliases_for_device(self.project, device_name=name)
-        del self.project.devices[i]; self.mark_dirty(); self.refresh_all()
+        indices = [i for i in selected_numeric_indices(self.devices_tree.selection()) if i < len(self.project.devices)]
+        if not indices: return
+        names = [self.project.devices[i].name for i in indices]
+        blocked = [name for name in names if deployed_mappings_for_device(self.project, device_name=name)]
+        if blocked:
+            messagebox.showerror("Devices in use", "Delete the TCP Server mappings for these devices first:\n\n" + "\n".join(blocked), parent=self); return
+        if len(indices) > 1 and not messagebox.askyesno("Delete devices", f"Delete {len(indices)} selected RTU devices and their requests?", parent=self): return
+        for name in names:
+            remove_symbol_aliases_for_device(self.project, device_name=name)
+        for i in indices:
+            del self.project.devices[i]
+        self.devices_tree.selection_remove(self.devices_tree.selection())
+        self.mark_dirty(); self.refresh_all()
 
     def _request_dialog(self, initial=None):
         dlg = FormDialog(self, "Request", [

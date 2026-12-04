@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from tkinter import messagebox, ttk
 
+from .gui_selection import selected_numeric_indices
 from .existing_request_batching import apply_existing_batch_plan, build_existing_batch_plan
 from .gui_carel import CarelProjectEditor
 from .mapping_lifecycle import (
@@ -18,16 +19,6 @@ from .mapping_lifecycle import (
 )
 from .request_mapping import create_tcp_mappings_from_requests
 from .scada_write import create_write_request_companion, manual_write_companion_details
-
-
-def selected_numeric_indices(selection) -> list[int]:
-    result = []
-    for iid in selection:
-        try:
-            result.append(int(iid))
-        except (TypeError, ValueError):
-            continue
-    return sorted(set(result), reverse=True)
 
 
 def selected_mapping_indices(selection) -> list[int]:

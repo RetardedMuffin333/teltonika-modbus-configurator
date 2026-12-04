@@ -198,6 +198,9 @@ class CarelProjectEditor(ScadaProjectEditor):
         return int(iid.split("::", 1)[1])
 
     def edit_mapping(self):
+        if len(self.mappings_tree.selection()) > 1:
+            messagebox.showinfo("Edit mapping", "Select exactly one mapping to edit.", parent=self)
+            return
         index = self._mapping_index_from_selection()
         if index is None:
             messagebox.showinfo("TCP mapping", "Expand a source device and select a mapping to edit.", parent=self)

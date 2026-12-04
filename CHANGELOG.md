@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Multi-select and Ctrl+A in project and Bulk Generator tables, multi-delete for RTU/TCP devices and serial connections, atomic dependency checks, and single-item editing guards.
+
 ### Fixed
 
 - Manual Create write request(s) now accepts complete raw HR/coil read batches, generating disabled FC16/FC15 requests for the full range. Separate mapping creation preserves read-batch symbol aliases, datatypes, and offsets.

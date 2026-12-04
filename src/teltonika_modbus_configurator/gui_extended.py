@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .gui_selection import restore_selection, selected_numeric_indices, single_numeric_index
+
 from dataclasses import replace
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -134,15 +136,14 @@ class ExtendedProjectEditor(DeploymentEditor):
 
     def selected_tcp_client_index(self):
         sel = self.tcp_clients_tree.selection()
-        return int(sel[0]) if sel else None
+        return single_numeric_index(sel)
 
     def refresh_tcp_clients(self):
         selected = self.tcp_clients_tree.selection()
         self._clear(self.tcp_clients_tree)
         for i, d in enumerate(self.project.tcp_clients):
             self.tcp_clients_tree.insert("", "end", iid=str(i), values=(d.name, d.host, d.port, d.unit_id, d.period, d.timeout, enabled_mark(d.enabled)))
-        if selected and selected[0] in self.tcp_clients_tree.get_children():
-            self.tcp_clients_tree.selection_set(selected[0])
+        restore_selection(self.tcp_clients_tree, selected)
 
     def refresh_tcp_client_requests(self):
         self._clear(self.tcp_client_requests_tree)
@@ -186,13 +187,18 @@ class ExtendedProjectEditor(DeploymentEditor):
         self.mark_dirty(); self.refresh_all()
 
     def delete_tcp_client(self):
-        i = self.selected_tcp_client_index()
-        if i is None: return
-        name = self.project.tcp_clients[i].name
-        if deployed_mappings_for_device(self.project, device_name=name):
-            messagebox.showerror("TCP client in use", "Delete TCP mappings that reference this client first.", parent=self); return
-        remove_symbol_aliases_for_device(self.project, device_name=name)
-        del self.project.tcp_clients[i]
+        indices = [i for i in selected_numeric_indices(self.tcp_clients_tree.selection()) if i < len(self.project.tcp_clients)]
+        if not indices: return
+        names = [self.project.tcp_clients[i].name for i in indices]
+        blocked = [name for name in names if deployed_mappings_for_device(self.project, device_name=name)]
+        if blocked:
+            messagebox.showerror("TCP clients in use", "Delete the TCP Server mappings for these clients first:\n\n" + "\n".join(blocked), parent=self); return
+        if len(indices) > 1 and not messagebox.askyesno("Delete TCP clients", f"Delete {len(indices)} selected TCP clients and their requests?", parent=self): return
+        for name in names:
+            remove_symbol_aliases_for_device(self.project, device_name=name)
+        for i in indices:
+            del self.project.tcp_clients[i]
+        self.tcp_clients_tree.selection_remove(self.tcp_clients_tree.selection())
         self.mark_dirty(); self.refresh_all()
 
     def _request_for_mapping(self, device_name: str, request_name: str):
@@ -242,6 +248,8 @@ class ExtendedProjectEditor(DeploymentEditor):
     def edit_request(self):
         di = self.selected_device_index(); sel = self.requests_tree.selection()
         if di is None or not sel: return
+        if len(sel) != 1:
+            messagebox.showinfo("Edit request", "Select exactly one request to edit.", parent=self); return
         try: ri = int(sel[0])
         except ValueError: return
         r = self.project.devices[di].requests[ri]
@@ -271,6 +279,8 @@ class ExtendedProjectEditor(DeploymentEditor):
     def edit_tcp_client_request(self):
         di = self.selected_tcp_client_index(); sel = self.tcp_client_requests_tree.selection()
         if di is None or not sel: return
+        if len(sel) != 1:
+            messagebox.showinfo("Edit request", "Select exactly one request to edit.", parent=self); return
         try: ri = int(sel[0])
         except ValueError: return
         r = self.project.tcp_clients[di].requests[ri]

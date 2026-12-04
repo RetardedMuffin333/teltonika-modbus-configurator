@@ -167,7 +167,10 @@ UI conventions:
 - Read requests/mappings are blue; write requests/mappings are purple.
 - Expand **Read requests** or **Write requests** to inspect one direction only.
 - Expand a physical batch to inspect the individual symbol names preserved inside it.
-- Use Ctrl/Shift for multi-selection and double-click a normal request or mapping row to edit it.
+- Use Ctrl/Shift for multi-selection and Ctrl+A to select all rows in the focused project or Bulk Generator table.
+- Delete handles all selected RTU devices, TCP clients, serial connections, requests, or mappings; multiple deletion asks for confirmation.
+- Referenced devices/requests/connections must have their dependencies removed first. If any selected item is blocked, the entire selection is left unchanged.
+- Select one device to see its requests or edit it; multiple selected devices clear the request list. Double-click a normal request or mapping row to edit it.
 
 ## Core concepts
 
