@@ -202,7 +202,11 @@ Write requests must remain **disabled**. If an FC05/FC06/FC15/FC16 request is en
 
 Select readable requests and use **Create write request(s)**. Selecting a complete
 FC03 raw 16-bit batch creates one disabled FC16 request for the same source range;
-selecting an FC01 BOOL batch creates FC15. Confirm the displayed full range and
+selecting an FC01 BOOL batch creates FC15. Typed INT32/UINT32/FLOAT32 FC03
+blocks are supported too: a read count of 14 registers creates FC16 with seven
+typed write values, preserving datatype and byte order. Odd 32-bit register
+counts are rejected (apart from the legacy single-value count of 1).
+Confirm the displayed full range and
 check that every address supports writing. Values are initialized to zero placeholders,
 but the request remains disabled and creation sends no live commands.
 

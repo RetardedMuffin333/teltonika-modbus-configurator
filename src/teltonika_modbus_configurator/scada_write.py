@@ -45,13 +45,26 @@ def _write_companion_details(read_request: Request) -> tuple[FunctionCode, str]:
 
 
 def manual_write_companion_details(read_request: Request) -> tuple[FunctionCode, int]:
-    """Return the write function/value count for a single value or raw block.
+    """Return the write function/value count for a typed value or register block.
 
     Read batches contain raw 16-bit words/bits; preserve their entire physical
     range rather than treating a raw block as one semantic value.
     """
     if read_request.raw_data_type:
         raise ValueError("Raw vendor datatypes cannot be converted to write requests automatically.")
+    if read_request.function == FunctionCode.READ_HOLDING_REGISTERS and read_request.data_type in _32BIT_TYPES:
+        from .read_batching import BATCH_LIMIT
+
+        # RutOS read count is measured in 16-bit registers; FC16's values
+        # payload contains typed values. Fourteen registers hold seven DINTs.
+        register_count = max(2, read_request.count) if read_request.count == 1 else read_request.count
+        if register_count < 2 or register_count % 2:
+            raise ValueError("32-bit read blocks require an even register count (two registers per value).")
+        if register_count > BATCH_LIMIT[read_request.function]:
+            raise ValueError("Split this read block into smaller batches before creating a write request.")
+        if read_request.register < 0 or read_request.register + register_count - 1 > 65535:
+            raise ValueError("Write block must stay within source addresses 0..65535.")
+        return FunctionCode.WRITE_MULTIPLE_HOLDING_REGISTERS, register_count // 2
     if read_request.count > 1 and read_request.data_type in {"int16", "uint16", "bool"}:
         from .read_batching import BATCH_LIMIT
 

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Whole-batch write creation now supports typed INT32/UINT32/FLOAT32 read blocks, converting 16-bit read-register counts to typed FC16 value counts and showing the correct complete range in confirmation.
+
 ### Changed
 
 - Multi-select and Ctrl+A in project and Bulk Generator tables, multi-delete for RTU/TCP devices and serial connections, atomic dependency checks, and single-item editing guards.

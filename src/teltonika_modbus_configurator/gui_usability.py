@@ -237,7 +237,9 @@ class UsableCarelProjectEditor(CarelProjectEditor):
             except ValueError:
                 continue
             if count > 1:
-                blocks.append(f"{request.name}: FC{int(function):02d}, source {request.register}–{request.register + count - 1} ({count} values)")
+                width = 2 if request.data_type in {"int32", "uint32", "float32"} else 1
+                register_count = count * width
+                blocks.append(f"{request.name}: FC{int(function):02d}, source {request.register}–{request.register + register_count - 1} ({register_count} registers/bits, {count} values)")
         if blocks and not messagebox.askyesno(
             "Create whole-block write requests",
             "Create disabled write requests for these complete source ranges?\n\n"

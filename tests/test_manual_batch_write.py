@@ -105,7 +105,7 @@ def test_batch_mapping_name_conflict_leaves_no_partial_mapping():
     (FunctionCode.READ_DISCRETE_INPUTS, 'bool', 4),
     (FunctionCode.READ_HOLDING_REGISTERS, 'uint16', 101),
     (FunctionCode.READ_COILS, 'bool', 1001),
-    (FunctionCode.READ_HOLDING_REGISTERS, 'float32', 4),
+    (FunctionCode.READ_HOLDING_REGISTERS, 'float32', 3),
 ])
 def test_unsupported_read_blocks_do_not_mutate(function, dtype, count):
     project, source, read = project_for_batch()
@@ -137,3 +137,45 @@ def test_single_register_batch_keeps_symbol_alias(coils):
     assert not result.skipped
     assert not result.created[0].export_symbol
     assert f"sym-OneValue_w={'DA' if coils else 'HR'}20000," in export_atvise_symbols(project)
+
+
+@pytest.mark.parametrize('transport', ['rtu', 'tcp'])
+@pytest.mark.parametrize('dtype', ['int32', 'uint32', 'float32'])
+@pytest.mark.parametrize('order', ['1234', '2143', '3412', '4321'])
+def test_typed_14_register_batch_creates_seven_write_values(tmp_path, transport, dtype, order):
+    project, source, read = project_for_batch(transport, count=14)
+    read.name = 'Status_Power_Batch'
+    read.register = 50537
+    read.data_type = dtype
+    read.byte_order = order
+    write = create_write_request_companion(project, device_name='PLC', read_request_name=read.name)
+    assert write.function == FunctionCode.WRITE_MULTIPLE_HOLDING_REGISTERS
+    assert write.count == 7
+    assert write.values.split() == ['0'] * 7
+    assert write.register == 50537
+    assert write.data_type == dtype
+    assert write.byte_order == order
+    assert not write.enabled
+    result = create_tcp_mappings_from_requests(project, device_name='PLC', request_names=[write.name])
+    assert not result.skipped
+    assert result.created[0].count == 7
+    assert result.created[0].data_type == dtype
+    generated = generate_uci(project)
+    section = next(s for s in parse_uci(generated.modbus_client) if s.options.get('name') == write.name)
+    assert section.options['reg_count'] == '0 0 0 0 0 0 0'
+    assert section.options['function'] == '16'
+    assert section.options['first_reg'] == '50537'
+    assert section.options['enabled'] == '0'
+    path = tmp_path / 'project.yaml'
+    path.write_text(dump_project(project))
+    assert generate_uci(load_project(path)) == generated
+
+
+@pytest.mark.parametrize('count,register', [(3, 10), (102, 10), (4, 65534)])
+def test_invalid_typed_block_does_not_create_partial_request(count, register):
+    project, source, read = project_for_batch(count=count)
+    read.data_type, read.byte_order, read.register = 'int32', '1234', register
+    before = deepcopy(source.requests)
+    with pytest.raises(ValueError):
+        create_write_request_companion(project, device_name='PLC', read_request_name=read.name)
+    assert source.requests == before
