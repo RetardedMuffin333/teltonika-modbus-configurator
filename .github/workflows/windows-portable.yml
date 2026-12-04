@@ -2,9 +2,6 @@ name: Windows portable
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, 'feature/windows-portable']
-  pull_request:
 
 permissions:
   contents: read

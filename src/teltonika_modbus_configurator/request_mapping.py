@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .bulk import suggested_register_type
 from .models import Project, Request, ServerMapping, permissions_for_function
@@ -65,6 +65,35 @@ def _unique_mapping_name(project: Project, device_name: str, request_name: str) 
     return f"{base}_{ordinal}"
 
 
+def _write_batch_aliases(project: Project, source, request: Request, mapping: ServerMapping) -> list[ServerMapping]:
+    """Copy semantic names/offsets from a manually created read-block companion."""
+    if request.function not in {5, 6, 15, 16} or not request.name.endswith("_w"):
+        return []
+    read = next((r for r in source.requests if r.name == request.name[:-2]), None)
+    expected_read = 1 if int(request.function) in {5, 15} else 3
+    if (read is None or int(read.function) != expected_read
+            or (read.register, read.count, read.data_type, read.byte_order)
+            != (request.register, request.count, request.data_type, request.byte_order)
+            or read.data_type not in {"bool", "int16", "uint16"}):
+        return []
+    aliases = [m for m in project.mappings
+               if m.device == source.name and m.request == read.name and not m.deploy]
+    result = []
+    used = {m.name for m in project.mappings} | {mapping.name}
+    for alias in aliases:
+        name = f"{alias.name}_w"
+        if name in used:
+            raise ValueError(f"TCP symbol alias {name!r} already exists; no mapping was created.")
+        if (alias.register_type != mapping.register_type or alias.source_offset < 0
+                or alias.source_offset + alias.count * register_value_width(alias.data_type, alias.register_type) > request.count):
+            raise ValueError(f"Read symbol alias {alias.name!r} lies outside the write block.")
+        used.add(name)
+        result.append(replace(alias, name=name, request=request.name,
+                              register=mapping.register + alias.source_offset,
+                              permissions="w", source_id=None))
+    return result
+
+
 def create_tcp_mappings_from_requests(
     project: Project,
     *,
@@ -123,11 +152,15 @@ def create_tcp_mappings_from_requests(
                 data_type=data_type,
                 count=count,
             )
+            aliases = _write_batch_aliases(project, source, request, mapping)
+            if aliases:
+                mapping.export_symbol = False
         except Exception as exc:
             result.skipped.append(f"{request_name}: {exc}")
             continue
 
         project.mappings.append(mapping)
+        project.mappings.extend(aliases)
         result.created.append(mapping)
 
     return result

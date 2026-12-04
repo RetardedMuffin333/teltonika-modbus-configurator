@@ -17,7 +17,7 @@ from .mapping_lifecycle import (
     remove_symbol_aliases_for_requests,
 )
 from .request_mapping import create_tcp_mappings_from_requests
-from .scada_write import create_write_request_companion
+from .scada_write import create_write_request_companion, manual_write_companion_details
 
 
 def selected_numeric_indices(selection) -> list[int]:
@@ -236,6 +236,25 @@ class UsableCarelProjectEditor(CarelProjectEditor):
 
     def _create_selected_write_requests(self, *, device_name: str, request_names: list[str]):
         if not request_names: return
+        source = next(d for d in (*self.project.devices, *self.project.tcp_clients) if d.name == device_name)
+        blocks = []
+        for request in source.requests:
+            if request.name not in request_names:
+                continue
+            try:
+                function, count = manual_write_companion_details(request)
+            except ValueError:
+                continue
+            if count > 1:
+                blocks.append(f"{request.name}: FC{int(function):02d}, source {request.register}–{request.register + count - 1} ({count} values)")
+        if blocks and not messagebox.askyesno(
+            "Create whole-block write requests",
+            "Create disabled write requests for these complete source ranges?\n\n"
+            + "\n".join(blocks)
+            + "\n\nEvery address in each block must support writing. The requests stay disabled; no live writes are sent.",
+            parent=self,
+        ):
+            return
         created = []; failed = []
         for request_name in request_names:
             try:
@@ -246,7 +265,7 @@ class UsableCarelProjectEditor(CarelProjectEditor):
             self.mark_dirty(); self.refresh_all(); self.status.set(f"Created {len(created)} write request(s); TCP mappings unchanged")
         text = ""
         if created:
-            text += f"Created {len(created)} write request(s):\n" + "\n".join(f"{r.name} (FC{int(r.function):02d}, disabled)" for r in created)
+            text += f"Created {len(created)} write request(s):\n" + "\n".join(f"{r.name} (FC{int(r.function):02d}, count {r.count}, disabled)" for r in created)
             text += "\n\nNo TCP Server mappings were created. Use the TCP mapping button separately if needed."
         if failed:
             if text: text += "\n\n"

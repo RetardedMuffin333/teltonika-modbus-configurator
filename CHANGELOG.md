@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Manual Create write request(s) now accepts complete raw HR/coil read batches, generating disabled FC16/FC15 requests for the full range. Separate mapping creation preserves read-batch symbol aliases, datatypes, and offsets.
+- Portable Windows ZIP generation is now manual-only via workflow_dispatch.
+
+### Fixed
+
 - atvise Symbol import/export now distinguishes INT32 (`HRD`/`IRD`) from UINT32 (`HRDW`/`IRDW`), including batch aliases and holding-register write companions.
 
 ### Added

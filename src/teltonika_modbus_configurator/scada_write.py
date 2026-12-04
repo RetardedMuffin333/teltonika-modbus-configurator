@@ -44,13 +44,39 @@ def _write_companion_details(read_request: Request) -> tuple[FunctionCode, str]:
     raise ValueError("Write-request companions require FC03 holding-register or FC01 coil feedback.")
 
 
+def manual_write_companion_details(read_request: Request) -> tuple[FunctionCode, int]:
+    """Return the write function/value count for a single value or raw block.
+
+    Read batches contain raw 16-bit words/bits; preserve their entire physical
+    range rather than treating a raw block as one semantic value.
+    """
+    if read_request.raw_data_type:
+        raise ValueError("Raw vendor datatypes cannot be converted to write requests automatically.")
+    if read_request.count > 1 and read_request.data_type in {"int16", "uint16", "bool"}:
+        from .read_batching import BATCH_LIMIT
+
+        if read_request.function == FunctionCode.READ_HOLDING_REGISTERS and read_request.data_type in {"int16", "uint16"}:
+            function = FunctionCode.WRITE_MULTIPLE_HOLDING_REGISTERS
+        elif read_request.function == FunctionCode.READ_COILS and read_request.data_type == "bool":
+            function = FunctionCode.WRITE_MULTIPLE_COILS
+        else:
+            raise ValueError("Write blocks require FC03 integer registers or FC01 BOOL coils.")
+        if read_request.count > BATCH_LIMIT[read_request.function]:
+            raise ValueError("Split this read block into smaller batches before creating a write request.")
+        if read_request.register < 0 or read_request.register + read_request.count - 1 > 65535:
+            raise ValueError("Write block must stay within source addresses 0..65535.")
+        return function, read_request.count
+    function, _ = _write_companion_details(read_request)
+    return function, 1
+
+
 def create_write_request_companion(
     project: Project,
     *,
     device_name: str,
     read_request_name: str,
 ) -> Request:
-    """Create only the disabled FC05/06/16 write request companion.
+    """Create only the disabled FC05/06/15/16 write request companion.
 
     This does not create, change, or require any TCP Server mapping. Mapping the
     new request is a separate user action.
@@ -63,7 +89,7 @@ def create_write_request_companion(
     if read_request is None:
         raise ValueError(f"Unknown request {device_name}/{read_request_name}.")
 
-    write_function, _mapping_type = _write_companion_details(read_request)
+    write_function, value_count = manual_write_companion_details(read_request)
     write_name = f"{read_request.name}_w"
     if any(r.name == write_name for r in source.requests):
         raise ValueError(f"Request {write_name!r} already exists on {device_name}.")
@@ -72,11 +98,11 @@ def create_write_request_companion(
         name=write_name,
         function=write_function,
         register=read_request.register,
-        count=1,
+        count=value_count,
         data_type=read_request.data_type,
         byte_order=read_request.byte_order,
         enabled=False,
-        values="0",
+        values=" ".join("0" for _ in range(value_count)),
     )
     source.requests.append(write_request)
     return write_request

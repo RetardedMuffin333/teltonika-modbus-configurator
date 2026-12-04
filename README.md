@@ -82,7 +82,7 @@ py -3.12 -m venv .venv-build
 ```
 
 The build smoke-tests the frozen GUI and creates the ZIP and checksum in `dist/`.
-GitHub Actions runs the same process on Windows. No installer is produced.
+GitHub Actions runs the same process on Windows when **Windows portable → Run workflow** is requested. Portable ZIPs are not built automatically for pushes or pull requests. No installer is produced.
 
 ## Installation from source (development)
 
@@ -195,9 +195,22 @@ RutOS derives mapping access from the request function. Read requests create rea
 | 16-bit Holding Register | FC03, enabled | FC06, disabled |
 | 32-bit INT/UINT/FLOAT | FC03, enabled | FC16, disabled |
 
-Write requests must remain **disabled**. If an FC05/FC06/FC16 request is enabled, RutOS may periodically transmit its placeholder value without a SCADA command.
+Write requests must remain **disabled**. If an FC05/FC06/FC15/FC16 request is enabled, RutOS may periodically transmit its placeholder value without a SCADA command.
 
-Select readable requests and use **Create write request(s)**. Generated command mappings use a separate range starting at `20000`, away from the normal read area starting at `1025`.
+Select readable requests and use **Create write request(s)**. Selecting a complete
+FC03 raw 16-bit batch creates one disabled FC16 request for the same source range;
+selecting an FC01 BOOL batch creates FC15. Confirm the displayed full range and
+check that every address supports writing. Values are initialized to zero placeholders,
+but the request remains disabled and creation sends no live commands.
+
+Use **Create mapping(s)** on the new write request as a separate step. When its
+read batch has symbol aliases, the mapping action copies their names with `_w`,
+semantic datatypes, and offsets into the write block; it does not duplicate physical
+mappings. IR/DI read requests cannot become write requests. Whole-block manual
+requests without semantic aliases remain raw blocks and cannot be exported as
+individual atvise symbols.
+
+Generated command mappings use a separate range starting at `20000`, away from the normal read area starting at `1025`.
 
 FC06 can write one 16-bit register only. The validator rejects FC06 with `int32`, `uint32`, or `float32`; those values require FC16 even though they represent one logical SCADA value.
 
